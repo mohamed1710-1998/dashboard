@@ -848,15 +848,16 @@ const addDay=(s,n)=>{const d=new Date(s+'T12:00:00Z');d.setUTCDate(d.getUTCDate(
 const WEEK_CACHE={};
 function weeksFor(month){
   if(WEEK_CACHE[month])return WEEK_CACHE[month];
+  // تعديل 14/12: نفس قاعدة الشيت — الأسبوع رقم k = الأسبوع (سبت→خميس) اللي ينتهي بالخميس رقم k في الشهر
   const first=month+'-01',last=iso(new Date(Date.UTC(+month.slice(0,4),+month.slice(5,7),0)));
-  let start=addDay(first,(6-new Date(first+'T12:00:00Z').getUTCDay()+7)%7),out=[];
-  const earlyFirstWeek=month==='2026-11'; // استثناء نوفمبر 2026: الأسبوع الأول من 1 إلى 5
-  for(let id=1;id<=4;id++){
-    if(earlyFirstWeek&&id===1){out.push({id,start:first,end:addDay(first,4)});continue;}
-    let end=id===4?last:addDay(start,5);if(end>last)end=last;
-    if(new Date(end+'T12:00:00Z').getUTCDay()===5)end=addDay(end,-1);
-    out.push({id,start,end});start=addDay(start,7);
+  let thu=addDay(first,(4-new Date(first+'T12:00:00Z').getUTCDay()+7)%7),out=[],id=1;
+  while(thu<=last){
+    let start=addDay(thu,-5);if(start<first)start=first;
+    out.push({id,start,end:thu});id++;thu=addDay(thu,7);
   }
+  // الأيام بعد آخر خميس في الشهر (السبت وما بعده) تنضم لآخر أسبوع عشان متضيعش
+  const tail=addDay(out[out.length-1].end,2);
+  if(tail<=last)out[out.length-1].end=last;
   return WEEK_CACHE[month]=out;
 }
 const EVAL_CACHE={};
@@ -865,6 +866,7 @@ function periodContains(date,month,week){
  if(!evaluationDate(date)||date>SOURCE.cutoff||(month!=='all'&&!date.startsWith(month)))return false;
  if(!week)return true;
  const w=weeksFor(date.slice(0,7)).find(x=>x.id===week);
+ if(!w)return false;
  return date>=w.start&&date<=w.end;
 }
 // Urgent work follows its actual calendar date, including non-evaluation days.
@@ -872,6 +874,7 @@ function urgentPeriodContains(date,month,week){
  if(date>SOURCE.cutoff||(month!=='all'&&!date.startsWith(month)))return false;
  if(!week)return true;
  const w=weeksFor(date.slice(0,7)).find(x=>x.id===week);
+ if(!w)return false;
  return date>=w.start&&date<=w.end;
 }
 const newestUrgentFirst=(a,b)=>b.date.localeCompare(a.date);
@@ -995,7 +998,7 @@ const I18N = {
     sidebar_filters:'الفلاتر', sidefoot_text:'الجودة تبدأ من فريق متميز',
     trend_dim_overall:'المتوسط الكلي', trend_dim_basic:'المهام الأساسية', trend_dim_quality:'جودة المخرجات',
     trend_dim_meet:'الاجتماعات', trend_dim_behavior:'السلوك المهني', trend_dim_init:'المبادرات', trend_dim_all:'قارن الكل',
-    week1:'الأسبوع الأول', week2:'الأسبوع الثاني', week3:'الأسبوع الثالث', week4:'الأسبوع الرابع',
+    week1:'الأسبوع الأول', week2:'الأسبوع الثاني', week3:'الأسبوع الثالث', week4:'الأسبوع الرابع', week5:'الأسبوع الخامس',
     month_sep:'سبتمبر 2026', no_week_data_title:'لا توجد بيانات لهذا الأسبوع بعد', no_urgent_tasks:'لا توجد مهام عاجلة.',
     dd_rank_prefix:'الترتيب', dd_of:'من', dd_manager:'مدير القسم:', dd_avg_label:'متوسط الأداء',
     dd_taskcount:'مهمة مقيَّمة', dd_urgentcount:'مهمة عاجلة مكتملة', dd_bonus:'بونص عاجل', dd_incomplete:'مهام غير مكتملة',
@@ -1051,7 +1054,7 @@ const I18N = {
     sidebar_filters:'Filters', sidefoot_text:'Quality starts with an outstanding team',
     trend_dim_overall:'Overall Average', trend_dim_basic:'Core Tasks', trend_dim_quality:'Output Quality',
     trend_dim_meet:'Meetings', trend_dim_behavior:'Professional Behavior', trend_dim_init:'Initiatives', trend_dim_all:'Compare All',
-    week1:'Week 1', week2:'Week 2', week3:'Week 3', week4:'Week 4',
+    week1:'Week 1', week2:'Week 2', week3:'Week 3', week4:'Week 4', week5:'Week 5',
     month_sep:'September 2026', no_week_data_title:'No data for this week yet', no_urgent_tasks:'No urgent tasks.',
     dd_rank_prefix:'Rank', dd_of:'of', dd_manager:'Department Manager:', dd_avg_label:'Average Performance',
     dd_taskcount:'Tasks Evaluated', dd_urgentcount:'Completed Urgent Tasks', dd_bonus:'Urgent Bonus', dd_incomplete:'Incomplete Tasks',
@@ -1078,9 +1081,9 @@ let selectedDepts = new Set();   // empty = all
 let dimFilter = 'overall';
 let currentWeek = 0;
 let currentMonth = SOURCE.months.at(-1);
-const WEEK_KEYS = {1:'week1', 2:'week2', 3:'week3', 4:'week4'};
+const WEEK_KEYS = {1:'week1', 2:'week2', 3:'week3', 4:'week4', 5:'week5'};
 const MONTH_KEYS = Object.fromEntries(SOURCE.months.map(m=>[m,m]));
-function weekLabel(w){ if(!w)return LANG==='ar'?'كل الأسابيع':'All weeks';return LANG==='ar'?['','الأسبوع الأول','الأسبوع الثاني','الأسبوع الثالث','الأسبوع الرابع'][w]:'Week '+w; }
+function weekLabel(w){ if(!w)return LANG==='ar'?'كل الأسابيع':'All weeks';return LANG==='ar'?['','الأسبوع الأول','الأسبوع الثاني','الأسبوع الثالث','الأسبوع الرابع','الأسبوع الخامس'][w]:'Week '+w; }
 function monthLabel(m){ if(m==='all')return LANG==='ar'?'كل الشهور':'All months'; return new Intl.DateTimeFormat(LANG==='ar'?'ar-EG-u-nu-latn':'en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T12:00:00Z')); }
 let radarDept = DATA.departments[0].name;
 let sortKey = 'avg', sortDir = -1;
@@ -1117,7 +1120,7 @@ function renderPageFilters(page){
   const chip=(f,v,label,on,cls)=>`<div class="fchip ${cls||''} ${on?'on':''}" data-f="${f}" data-v="${v}">${label}</div>`;
   const group=(label,chips)=>`<div class="fgroup"><div class="flabel"><span>${label}</span></div><div class="fchips">${chips}</div></div>`;
   let h='';
-  h+=group(T('week_label'),[0,1,2,3,4].map(w=>chip('week',w,weekLabel(w),st.week===w)).join(''));
+  h+=group(T('week_label'),[0,...weeksFor(st.month==='all'?SOURCE.months.at(-1):st.month).map(x=>x.id)].map(w=>chip('week',w,weekLabel(w),st.week===w)).join(''));
   h+=group(T('month_label'),['all',...SOURCE.months].map(m=>chip('month',m,monthLabel(m),st.month===m)).join(''));
   el.innerHTML=h;
   const handler=e=>{
@@ -1195,7 +1198,7 @@ function renderKPIs(){
 
 function drawTrend(){
  document.querySelector('[data-i18n="trend_title"]').textContent=trendTitle();
- document.querySelector('[data-i18n="trend_note"]').textContent=LANG==='ar'?'المتوسط الأساسي للإدارات بالتساوي، شامل التقييم صفر والخانات الفاضية بصفر، وبدون البونص. السبت–الخميس؛ يبدأ الشهر من أول سبت، وتُضم أيام السبت الخامس للرابع دون الجمعة؛ الفراغ يعني عدم وجود بيانات.':'Equal-weight department base averages, including zero and blank scores as zero, excluding bonus. Saturday–Thursday; starts on the first Saturday, with any fifth week merged into week four, excluding Fridays; gaps mean no data.';
+ document.querySelector('[data-i18n="trend_note"]').textContent=LANG==='ar'?'المتوسط الأساسي للإدارات بالتساوي، شامل التقييم صفر والخانات الفاضية بصفر، وبدون البونص. السبت–الخميس؛ الأسبوع رقم k ينتهي بالخميس رقم k في الشهر (زي الشيت)، دون الجمعة؛ الفراغ يعني عدم وجود بيانات.':'Equal-weight department base averages, including zero and blank scores as zero, excluding bonus. Saturday–Thursday; week k ends on the k-th Thursday of the month (same as the sheet), excluding Fridays; gaps mean no data.';
  plotTrend(document.getElementById('trendchart'),trendPoints(),dimFilter==='all'?['overall','H','I','J','K','L']:[dimFilter]);
 } 
 
